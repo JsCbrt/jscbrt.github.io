@@ -1,1 +1,8 @@
+# OS and editor clutter
 .DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Local preview/test artefacts
+_preview-*.html

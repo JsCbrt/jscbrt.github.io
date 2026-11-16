@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self' https://api.github.com">
+  <title>Studio manager — Bouncebyte Studios</title>
+  <meta name="description" content="Private catalogue editor for Bouncebyte Studios.">
+  <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+  <link rel="icon" type="image/png" sizes="64x64" href="img/favicon.png">
+  <script src="js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="page-admin">
+  <a class="skip-link" href="#adminMain">Skip to editor</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html" aria-label="Bouncebyte Studios — home">
+        <span class="brand-tile" aria-hidden="true">
+          <img src="img/brand-mark.png" alt="" width="38" height="38">
+        </span>
+        <span class="brand-wordmark">
+          <span class="brand-name">Bouncebyte</span>
+          <span class="brand-sub">Studios</span>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="Admin">
+        <a href="index.html">Back to site</a>
+      </nav>
+
+      <div class="header-actions">
+        <span class="admin-header-label">Studio manager</span>
+        <div class="theme-slot" data-theme-control></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="adminMain" class="admin-main wrap">
+    <section class="admin-intro">
+      <div>
+        <p class="eyebrow">Private tool · not linked publicly</p>
+        <h1>Studio manager</h1>
+        <p class="admin-intro-copy">Add games, upload screenshots and edit the catalogue. Changes stay in this browser until you publish them to GitHub.</p>
+      </div>
+      <div class="admin-intro-aside">
+        <span class="admin-chip">No build step</span>
+        <span class="admin-chip">GitHub Pages</span>
+      </div>
+    </section>
+
+    <div class="admin-notice" id="adminNotice" role="status" hidden></div>
+
+    <section class="connection-panel panel" id="connectionPanel" aria-labelledby="connectionHeading">
+      <div class="connection-head">
+        <div>
+          <p class="eyebrow">Publishing</p>
+          <h2 id="connectionHeading">GitHub connection</h2>
+        </div>
+        <span class="connection-badge" id="connectionBadge">Not connected</span>
+      </div>
+
+      <div class="connection-body">
+        <div class="field connection-token-field">
+          <label class="field-label" for="tokenInput">Fine-grained personal access token</label>
+          <div class="token-row">
+            <input id="tokenInput" class="admin-input" type="password" autocomplete="off" spellcheck="false"
+              placeholder="github_pat_…">
+            <button type="button" class="button button-ghost" id="toggleToken">Show</button>
+            <button type="button" class="button button-primary" id="connectButton">Connect</button>
+            <button type="button" class="button button-ghost" id="forgetButton" hidden>Forget</button>
+          </div>
+          <p class="field-hint">
+            Create a token at <a class="inline-link" href="https://github.com/settings/personal-access-tokens/new"
+              target="_blank" rel="noopener noreferrer">github.com/settings/personal-access-tokens</a>
+            with <strong>Contents: Read and write</strong> for this repository only.
+            It is kept in this tab’s <code>sessionStorage</code>, never committed, and only sent to <code>api.github.com</code>.
+          </p>
+        </div>
+
+        <details class="repo-settings">
+          <summary>Repository settings</summary>
+          <div class="repo-grid">
+            <label class="field">
+              <span class="field-label">Owner</span>
+              <input id="repoOwner" class="admin-input" type="text" value="JsCbrt" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field">
+              <span class="field-label">Repository</span>
+              <input id="repoName" class="admin-input" type="text" value="jscbrt.github.io" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field">
+              <span class="field-label">Branch</span>
+              <input id="repoBranch" class="admin-input" type="text" value="master" autocomplete="off" spellcheck="false">
+            </label>
+          </div>
+          <p class="field-hint">These default to the intended GitHub Pages repository. Change them if you deploy elsewhere.</p>
+        </details>
+
+        <p class="connection-status" id="connectionStatus" role="status"></p>
+      </div>
+    </section>
+
+    <div class="admin-toolbar">
+      <div class="admin-toolbar-status">
+        <span class="save-state" id="saveState">Local draft</span>
+        <span class="save-detail" id="saveDetail">Nothing has been published from this tab yet.</span>
+      </div>
+      <div class="admin-toolbar-actions">
+        <button type="button" class="button button-ghost" id="exportButton">Export data.js</button>
+        <button type="button" class="button button-primary" id="publishButton" disabled>Publish to GitHub</button>
+      </div>
+    </div>
+
+    <div class="admin-workspace">
+      <aside class="admin-sidebar panel" aria-labelledby="gamesListHeading">
+        <div class="admin-sidebar-head">
+          <div>
+            <p class="eyebrow">Catalogue</p>
+            <h2 id="gamesListHeading">Games</h2>
+          </div>
+          <button type="button" class="button button-primary button-small" id="addGame">+ Add game</button>
+        </div>
+
+        <label class="admin-search">
+          <span class="sr-only">Search games</span>
+          <input id="gameSearch" class="admin-input" type="search" placeholder="Search games…" autocomplete="off">
+        </label>
+
+        <div class="admin-game-list" id="gameList"></div>
+        <p class="admin-sidebar-note">The order here is the order on the public site. Use the arrows to move a game.</p>
+      </aside>
+
+      <section class="admin-editor panel" id="editor" aria-label="Game editor"></section>
+    </div>
+
+    <details class="admin-advanced panel">
+      <summary>Backups and advanced options</summary>
+      <div class="advanced-actions">
+        <button type="button" class="button button-ghost" id="exportJson">Download JSON backup</button>
+        <button type="button" class="button button-ghost" id="importJson">Import JSON backup</button>
+        <button type="button" class="button button-ghost" id="downloadData">Download data.js</button>
+      </div>
+      <p class="field-hint">Use these if you want to keep a local backup or edit the catalogue without connecting GitHub.</p>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </details>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="footer-brand" href="index.html" aria-label="Bouncebyte Studios — home">
+        <span class="footer-mark" aria-hidden="true">
+          <img src="img/brand-mark.png" alt="" width="28" height="28">
+        </span>
+        <span class="footer-brand-title"><span class="footer-brand-name">Bouncebyte</span> <span class="footer-brand-sub">Studios</span></span>
+      </a>
+      <p class="footer-note">Studio manager — changes publish to GitHub Pages.</p>
+      <p class="footer-copy">© <span data-year></span> Bouncebyte Studios</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript-note">The studio manager needs JavaScript enabled to edit the catalogue.</div>
+  </noscript>
+
+  <dialog class="admin-dialog" id="publishDialog" aria-labelledby="publishTitle">
+    <div class="admin-dialog-body" id="publishDialogBody"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

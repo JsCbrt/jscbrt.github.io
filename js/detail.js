@@ -1,200 +1,472 @@
-/* Game detail page: header, status panel, screenshot carousel, more games */
+/* Detail page: game hero, screenshot carousel, lightbox, facts and related games. */
 (function () {
   'use strict';
 
-  const $ = (s, r = document) => r.querySelector(s);
+  const B = window.BBS;
+  const DATA = window.BBS_DATA || { GAMES: [] };
+  const GAMES = Array.isArray(DATA.GAMES) ? DATA.GAMES : [];
+  const main = document.getElementById('main');
+  if (!main) return;
 
-  const rgba = (hex, a) => {
-    let h = hex.replace('#', '');
-    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-    const n = parseInt(h, 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
-  };
-  const gameVars = (g) => ({
-    '--ga': g.accent, '--ga-deep': g.accentDeep,
-    '--ga-soft': rgba(g.accent, .16), '--ga-line': rgba(g.accent, .5),
-    '--ga-faint': rgba(g.accent, .14),
-  });
-  const styleStr = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(';');
-  const pad = (n) => String(n).padStart(2, '0');
-  const st = (s) => 'st-' + s;
+  const id = new URLSearchParams(window.location.search).get('game');
+  const game = GAMES.find((item) => item.id === id);
 
-  const dateLabel = (g) =>
-    g.status === 'cancelled'  ? 'Cancelled · N/A' :
-    g.status === 'released'   ? `Released · ${g.releaseDate}` :
-                                `Planned · ${g.releaseDate}`;
-  const pill = (g, sm = false) =>
-    `<span class="pill ${sm ? 'sm' : ''} ${st(g.status)}"><span class="dot"></span>${STATUS[g.status].label}</span>`;
+  const arrowSvg = (direction) => direction === 'left'
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7"></path></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"></path></svg>';
 
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-    });
-  }, { threshold: .12, rootMargin: '0px 0px -40px' });
+  const expandSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"></path></svg>';
+  const closeSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"></path></svg>';
 
-  $('#yr').textContent = new Date().getFullYear();
+  /* ------------------------------------------------------------------ */
+  /* Shared bits                                                        */
+  /* ------------------------------------------------------------------ */
 
-  const id = new URLSearchParams(location.search).get('game');
-  const g = getGame(id);
-  const main = $('#main');
+  function moreCardMarkup(item) {
+    const href = `game.html?game=${encodeURIComponent(item.id)}`;
+    const vars = B.styleVars(B.gameVars(item));
+    return `<a class="more-card" href="${href}" style="${vars}">
+      <div class="more-card-art">${B.coverArt(item, { variant: 'thumb' })}</div>
+      <div class="more-card-body">
+        <h3 class="more-card-title">${B.esc(item.title)}</h3>
+        <p class="more-card-tagline">${B.esc(item.tagline)}</p>
+        <div class="more-card-meta">
+          ${B.statusPill(item, true)}
+          <span>${B.esc(B.releaseLabel(item))}</span>
+        </div>
+      </div>
+    </a>`;
+  }
 
-  if (!g) {
-    document.title = 'Game not found — Bouncebyte Studios';
-    main.innerHTML = `
-      <section class="nf">
-        <h1>Game not found</h1>
-        <p>We couldn't find that game in the lab. It may have been moved or the link is broken.</p>
-        <a class="btn-store" href="index.html">← Back to all games</a>
-      </section>`;
+  function notFound() {
+    B.setMeta('Game not found — Bouncebyte Studios', 'That game is not in the Bouncebyte Studios catalogue.');
+    main.innerHTML = `<section class="not-found panel">
+      <p class="eyebrow">404 / Not found</p>
+      <h1>That game isn't in the catalogue</h1>
+      <p>The link may be out of date, or the game may have been renamed. Try the full catalogue instead.</p>
+      <div class="not-found-actions">
+        <a class="button button-primary" href="index.html#games">Browse all games ${arrowSvg('right')}</a>
+        <a class="button button-ghost" href="index.html">Back to the studio</a>
+      </div>
+    </section>
+    ${GAMES.length ? `<section class="more-games">
+      <div class="section-head">
+        <div><p class="eyebrow">Keep browsing</p><h2 class="section-title">Try one of these</h2></div>
+      </div>
+      <div class="more-games-row">${GAMES.slice(0, 4).map(moreCardMarkup).join('')}</div>
+    </section>` : ''}`;
+    B.observeReveals(main);
+  }
+
+  if (!game) {
+    notFound();
     return;
   }
 
-  /* ---- theme the whole page with this game's accent ---- */
-  document.title = `${g.title} — Bouncebyte Studios`;
-  Object.assign(document.documentElement.style, {
-    '--game': g.accent,
-    '--game-soft': rgba(g.accent, .16),
-    '--game-line': rgba(g.accent, .5),
-    '--game-deep': g.accentDeep,
-    '--game-faint': rgba(g.accent, .14),
-  });
-  main.style.cssText = styleStr(gameVars(g));
+  /* ------------------------------------------------------------------ */
+  /* Game data                                                          */
+  /* ------------------------------------------------------------------ */
 
-  const index = GAMES.indexOf(g) + 1;
+  const status = B.statusKey(game.status);
+  const isCancelled = status === 'cancelled';
+  const progress = B.progressValue(game);
+  const storeUrl = B.usableStoreUrl(game);
+  const storeLabel = storeUrl && /itch\.io/i.test(storeUrl) ? 'View on itch.io' : 'Visit store';
+  const realShots = (Array.isArray(game.shots) ? game.shots : [])
+    .filter((shot) => shot && B.safeImageUrl(shot.src));
+  const accentStyle = B.styleVars(B.gameVars(game));
 
-  /* ---- screenshots ---- */
-  const slides = g.shots.map((s, i) => {
-    const portrait = s.ratio === 'portrait';
-    const media = s.src
-      ? `<img class="shot ${portrait ? 'portrait' : 'landscape'}"
-              src="${s.src}" alt="${g.title} screenshot ${i + 1}">`
-      : `<div class="shot placeholder ${portrait ? 'portrait' : 'landscape'} m-${g.motif}"
-              role="img" aria-label="${g.title} placeholder screenshot ${i + 1}">
-           <span class="shot-num">${pad(i + 1)}</span>
-           <span class="shot-label">Screenshot ${pad(i + 1)}</span>
-           <span class="shot-ratio">${portrait ? '9:16' : '16:9'}</span>
-         </div>`;
-    return `<figure class="shot-slide">${media}</figure>`;
-  }).join('');
+  const progressNote = status === 'released'
+    ? 'Complete'
+    : status === 'cancelled'
+      ? 'Work stopped'
+      : 'In progress';
 
-  /* ---- more from the studio ---- */
-  const more = GAMES.filter((x) => x.id !== g.id).map((x) => `
-    <a class="more-card" href="game.html?game=${x.id}" style="${styleStr(gameVars(x))}">
-      <span class="more-art m-${x.motif}" aria-hidden="true"></span>
-      <span class="more-title">${x.title}</span>
-      ${pill(x, true)}
-    </a>`).join('');
+  const storeButton = storeUrl
+    ? `<a class="button button-primary" href="${B.esc(storeUrl)}" target="_blank" rel="noopener noreferrer">${B.esc(storeLabel)} ${arrowSvg('right')}</a>`
+    : '';
 
-  main.innerHTML = `
-    <section class="d-hero">
-      <div class="d-art m-${g.motif}" aria-hidden="true"><span class="d-num">${pad(index)}</span></div>
-      <div class="d-head">
-        <p class="eyebrow">Bouncebyte Studios</p>
-        <h1 class="d-title">${g.title}</h1>
-        <p class="d-tag">${g.tagline}</p>
+  document.title = `${game.title} — Bouncebyte Studios`;
+  B.setMeta(document.title, game.short || game.description || `A game from Bouncebyte Studios.`);
+  main.style.cssText = accentStyle;
+  main.classList.toggle('is-cancelled', isCancelled);
+
+  /* ------------------------------------------------------------------ */
+  /* Screenshot markup                                                  */
+  /* ------------------------------------------------------------------ */
+
+  function slideMarkup(shot, index) {
+    const src = B.safeImageUrl(shot.src);
+    if (!src) return '';
+    const portrait = shot.ratio === 'portrait';
+    return `<figure class="carousel-slide${portrait ? ' is-portrait' : ''}" data-slide-index="${index}" aria-hidden="${index !== 0}">
+      <div class="shot-backdrop" aria-hidden="true">
+        ${B.patternArt(game, 'detail')}
+        <img class="shot-bg-img" src="${B.esc(src)}" alt="" loading="lazy" decoding="async">
+        <span class="shot-veil"></span>
+      </div>
+      <img class="shot-img" src="${B.esc(src)}" alt="${B.esc(game.title)} screenshot ${index + 1}"
+        ${index === 0 ? '' : 'loading="lazy" '}decoding="async">
+      <span class="shot-ratio-badge">${portrait ? 'Portrait' : 'Landscape'}</span>
+    </figure>`;
+  }
+
+  function thumbMarkup(shot, index) {
+    const src = B.safeImageUrl(shot.src);
+    const portrait = shot.ratio === 'portrait';
+    return `<button type="button" class="carousel-thumb${index === 0 ? ' is-active' : ''}"
+        data-slide="${index}" aria-label="Show screenshot ${index + 1} of ${realShots.length}"
+        aria-pressed="${index === 0}">
+      <span class="carousel-thumb-art" style="${accentStyle}">
+        ${B.imageMarkup(src, '', 'carousel-thumb-img', false)}
+        ${portrait ? '<span class="thumb-ratio">9:16</span>' : ''}
+      </span>
+    </button>`;
+  }
+
+  const shotsSection = realShots.length
+    ? `<section class="screenshots-section" id="screenshots" aria-labelledby="shotsHeading">
+        <div class="section-head shots-head">
+          <div>
+            <p class="eyebrow">Visuals</p>
+            <h2 class="section-title" id="shotsHeading">Screenshots</h2>
+          </div>
+          <div class="shots-tools">
+            <span class="shot-counter" id="shotCounter" aria-live="polite">1 / ${realShots.length}</span>
+            ${realShots.length > 1 ? `
+              <button type="button" class="icon-button" id="shotPrev" aria-label="Previous screenshot">${arrowSvg('left')}</button>
+              <button type="button" class="icon-button" id="shotNext" aria-label="Next screenshot">${arrowSvg('right')}</button>
+            ` : ''}
+          </div>
+        </div>
+        <div class="carousel" id="carousel">
+          <div class="carousel-stage" id="carouselStage" tabindex="0" role="group"
+              aria-roledescription="carousel" aria-label="${B.esc(game.title)} screenshots">
+            <div class="carousel-track" id="carouselTrack">
+              ${realShots.map(slideMarkup).join('')}
+            </div>
+            ${realShots.length > 1 ? `
+              <button type="button" class="carousel-arrow is-prev" id="carouselPrev" aria-label="Previous screenshot">${arrowSvg('left')}</button>
+              <button type="button" class="carousel-arrow is-next" id="carouselNext" aria-label="Next screenshot">${arrowSvg('right')}</button>
+            ` : ''}
+            <button type="button" class="expand-button" id="expandShot" aria-label="View screenshot fullscreen">${expandSvg}<span>Expand</span></button>
+            <span class="carousel-hint" aria-hidden="true">Use ← → to browse · click to expand</span>
+          </div>
+          <div class="carousel-thumbs" id="carouselThumbs" role="group" aria-label="Screenshot thumbnails">
+            ${realShots.map(thumbMarkup).join('')}
+          </div>
+        </div>
+      </section>`
+    : `<section class="screenshots-section" id="screenshots" aria-labelledby="shotsHeading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Visuals</p>
+            <h2 class="section-title" id="shotsHeading">Screenshots</h2>
+          </div>
+          <p class="section-note">The first visuals will appear here.</p>
+        </div>
+        <div class="empty-carousel panel">
+          ${B.patternArt(game, 'slide')}
+        </div>
+      </section>`;
+
+  /* ------------------------------------------------------------------ */
+  /* Page markup                                                        */
+  /* ------------------------------------------------------------------ */
+
+  const factsNote = status === 'cancelled'
+    ? '<p class="fact-note">This project has been cancelled.</p>'
+    : status === 'released'
+      ? (storeUrl ? '' : '<p class="fact-note">A store link has not been added yet.</p>')
+      : '<p class="fact-note">Progress is an estimate and may change.</p>';
+
+  main.innerHTML = `<nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="index.html">All games</a>
+      <span class="crumb-sep" aria-hidden="true">/</span>
+      <span aria-current="page">${B.esc(game.title)}</span>
+    </nav>
+
+    <section class="detail-hero${isCancelled ? ' is-cancelled' : ''}" aria-labelledby="gameTitle">
+      <div class="detail-hero-bg" aria-hidden="true">${B.coverArt(game, { variant: 'detail', eager: true })}</div>
+      <div class="detail-hero-veil" aria-hidden="true"></div>
+      <div class="detail-hero-inner">
+        <div class="detail-capsule" aria-hidden="true">${B.coverArt(game, { variant: 'detail', eager: true })}</div>
+        <div class="detail-intro">
+          <div class="detail-kicker">
+            ${B.statusPill(game)}
+            <span class="meta-item">${B.esc(B.releaseLabel(game))}</span>
+          </div>
+          <h1 class="detail-title" id="gameTitle">${B.esc(game.title)}</h1>
+          <p class="detail-tagline">${B.esc(game.tagline)}</p>
+          <p class="detail-short">${B.esc(game.short)}</p>
+          <div class="detail-meta">
+            <span class="detail-meta-item"><span class="meta-label">Platform</span>${B.esc(game.platform)}</span>
+            <span class="detail-meta-item"><span class="meta-label">Genres</span>${B.esc((game.genres || []).slice(0, 2).join(' · '))}</span>
+          </div>
+          <div class="detail-actions">
+            ${storeButton}
+            <a class="button button-ghost" href="#screenshots">Jump to screenshots ${arrowSvg('right')}</a>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="d-body">
-      <div class="d-about reveal">
-        <h2 class="sec-title">About</h2>
-        <p class="d-desc" style="margin-top:14px">${g.description}</p>
-        <div class="d-chips">
-          ${g.genres.map((x) => `<span class="chip">${x}</span>`).join('')}
-          <span class="chip plat">${g.platform}</span>
-        </div>
+    ${shotsSection}
+
+    <section class="detail-content">
+      <div class="detail-about panel reveal">
+        <p class="eyebrow">About the game</p>
+        <h2>${B.esc(game.title)}</h2>
+        <div class="detail-description">${B.paragraphs(game.description)}</div>
+        <div class="detail-genres">${B.genreChips(game.genres)}</div>
       </div>
 
-      <aside class="d-status reveal" id="dStatus">
-        <div class="ds-row">
-          <span class="ds-label">Status</span>
-          ${pill(g)}
-        </div>
-        <div class="ds-row">
-          <span class="ds-label">Release</span>
-          <span class="ds-val">${dateLabel(g)}</span>
-        </div>
-        <div class="ds-row">
-          <span class="ds-label">Platform</span>
-          <span class="ds-val">${g.platform}</span>
-        </div>
-        <div class="ds-prog">
-          <span class="ds-label">Progress</span>
-          <div class="ds-bar">
-            <div class="meter ${st(g.status)}"><i style="--w:${g.progress}%"></i></div>
-            <span class="meter-val ${st(g.status)}">${g.progress}%</span>
-          </div>
-        </div>
-        ${g.link && g.status === 'released'
-          ? `<a class="btn-store" href="${g.link}" target="_blank" rel="noopener">
-               Visit In Store <span class="arr">↗</span></a>`
-          : ''}
+      <aside class="detail-facts panel reveal" aria-labelledby="factsHeading">
+        <p class="eyebrow">At a glance</p>
+        <h2 id="factsHeading">Game details</h2>
+        <dl class="fact-list">
+          <div class="fact-row"><dt>Status</dt><dd>${B.statusPill(game)}</dd></div>
+          <div class="fact-row"><dt>Release</dt><dd>${B.esc(B.releaseLabel(game))}</dd></div>
+          <div class="fact-row"><dt>Platform</dt><dd>${B.esc(game.platform)}</dd></div>
+          <div class="fact-row"><dt>Developer</dt><dd>Bouncebyte Studios</dd></div>
+          <div class="fact-row"><dt>Progress</dt><dd>
+            <span class="fact-progress">
+              <span class="progress-track" aria-hidden="true"><i style="width:${progress}%"></i></span>
+              <span class="progress-value">${progress}% · ${progressNote}</span>
+            </span>
+          </dd></div>
+        </dl>
+        ${storeButton ? `<div class="fact-actions">${storeButton}</div>` : ''}
+        ${factsNote}
       </aside>
     </section>
 
-    <section class="d-shots reveal">
-      <div class="shots-head">
-        <h2>Screenshots</h2>
-        <span class="shots-count" id="shotCount">1 / ${g.shots.length}</span>
-        <div class="shots-nav">
-          <button id="shotPrev" aria-label="Previous screenshot">←</button>
-          <button id="shotNext" aria-label="Next screenshot">→</button>
+    ${GAMES.length > 1 ? `<section class="more-games reveal">
+      <div class="section-head">
+        <div><p class="eyebrow">Keep browsing</p><h2 class="section-title">More from the studio</h2></div>
+        <a class="text-link" href="index.html#games">All games ${arrowSvg('right')}</a>
+      </div>
+      <div class="more-games-row">
+        ${GAMES.filter((item) => item.id !== game.id).slice(0, 4).map(moreCardMarkup).join('')}
+      </div>
+    </section>` : ''}
+
+    <dialog class="lightbox" id="lightbox" aria-label="${B.esc(game.title)} screenshot viewer">
+      <div class="lightbox-inner">
+        <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close screenshot viewer">${closeSvg}</button>
+        <div class="lightbox-media">
+          <img class="lightbox-img" id="lightboxImg" alt="">
+        </div>
+        <div class="lightbox-bar">
+          ${realShots.length > 1 ? `<button type="button" class="icon-button" id="lightboxPrev" aria-label="Previous screenshot">${arrowSvg('left')}</button>` : '<span></span>'}
+          <span class="lightbox-counter" id="lightboxCounter" aria-live="polite"></span>
+          ${realShots.length > 1 ? `<button type="button" class="icon-button" id="lightboxNext" aria-label="Next screenshot">${arrowSvg('right')}</button>` : '<span></span>'}
         </div>
       </div>
-      <div class="shots-viewport" id="shotsVp">
-        <div class="shots-track" id="shotsTrack">${slides}</div>
-      </div>
-      <div class="shots-dots" id="shotsDots">
-        ${g.shots.map((_, i) =>
-          `<button class="dot-b ${i === 0 ? 'on' : ''}" data-i="${i}"
-                   aria-label="Go to screenshot ${i + 1}"></button>`).join('')}
-      </div>
-    </section>
+    </dialog>`;
 
-    <section class="d-more reveal">
-      <h2>More from Bouncebyte</h2>
-      <div class="more-row">${more}</div>
-    </section>`;
+  B.observeReveals(main);
 
-  /* ---- reveals + progress animation ---- */
-  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
-  requestAnimationFrame(() => requestAnimationFrame(() =>
-    $('#dStatus').classList.add('bars-in')));
+  /* ------------------------------------------------------------------ */
+  /* Carousel + lightbox                                                */
+  /* ------------------------------------------------------------------ */
 
-  /* ---- carousel ---- */
-  const track   = $('#shotsTrack');
-  const vp      = $('#shotsVp');
-  const dots    = Array.from(document.querySelectorAll('#shotsDots .dot-b'));
+  if (realShots.length) {
+    const track = document.getElementById('carouselTrack');
+    const stage = document.getElementById('carouselStage');
+    const thumbsRoot = document.getElementById('carouselThumbs');
+    const counter = document.getElementById('shotCounter');
+    const prev = document.getElementById('shotPrev');
+    const next = document.getElementById('shotNext');
+    const overlayPrev = document.getElementById('carouselPrev');
+    const overlayNext = document.getElementById('carouselNext');
+    const expand = document.getElementById('expandShot');
+    const slides = Array.from(main.querySelectorAll('.carousel-slide'));
+    const thumbs = Array.from(main.querySelectorAll('.carousel-thumb'));
 
-  const countEl = $('#shotCount');
-  const total   = g.shots.length;
-  let idx = 0;
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxCounter = document.getElementById('lightboxCounter');
+    const lightboxPrev = document.getElementById('lightboxPrev');
+    const lightboxNext = document.getElementById('lightboxNext');
+    const lightboxClose = document.getElementById('lightboxClose');
 
-  function go(i) {
-    idx = (i + total) % total;
-    track.style.transform = `translateX(-${idx * 100}%)`;
-    countEl.textContent = `${idx + 1} / ${total}`;
-    dots.forEach((d, j) => d.classList.toggle('on', j === idx));
+    let index = 0;
+    let lastFocused = null;
+    let suppressClick = false;
+    let startX = null;
+    let startY = null;
+    const preloaded = new Set();
+
+    function preload(indexToLoad) {
+      const shot = realShots[(indexToLoad + realShots.length) % realShots.length];
+      if (!shot) return;
+      const src = B.safeImageUrl(shot.src);
+      if (!src || preloaded.has(src)) return;
+      preloaded.add(src);
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = src;
+    }
+
+    function update(indexToShow, options) {
+      const opts = options || {};
+      index = (indexToShow + realShots.length) % realShots.length;
+      if (track) track.style.transform = `translateX(-${index * 100}%)`;
+      if (counter) counter.textContent = `${index + 1} / ${realShots.length}`;
+      slides.forEach((slide, slideIndex) => {
+        slide.setAttribute('aria-hidden', String(slideIndex !== index));
+      });
+      thumbs.forEach((thumb, thumbIndex) => {
+        const active = thumbIndex === index;
+        thumb.classList.toggle('is-active', active);
+        thumb.setAttribute('aria-pressed', String(active));
+      });
+      if (opts.focusThumb && thumbs[index]) {
+        thumbs[index].focus({ preventScroll: true });
+      }
+      preload(index);
+      preload(index + 1);
+      preload(index - 1);
+      if (lightbox && lightbox.open) syncLightbox();
+    }
+
+    function syncLightbox() {
+      const shot = realShots[index];
+      if (!shot || !lightboxImg || !lightboxCounter) return;
+      const src = B.safeImageUrl(shot.src);
+      lightboxImg.src = src || '';
+      lightboxImg.alt = `${game.title} screenshot ${index + 1}`;
+      lightboxCounter.textContent = `${index + 1} / ${realShots.length}`;
+    }
+
+    function openLightbox() {
+      if (!lightbox) return;
+      lastFocused = document.activeElement;
+      syncLightbox();
+      if (typeof lightbox.showModal === 'function') {
+        if (!lightbox.open) lightbox.showModal();
+      } else {
+        lightbox.setAttribute('open', '');
+      }
+      if (lightboxClose) lightboxClose.focus();
+    }
+
+    function closeLightbox() {
+      if (!lightbox) return;
+      if (typeof lightbox.close === 'function') {
+        if (lightbox.open) lightbox.close();
+      } else {
+        lightbox.removeAttribute('open');
+      }
+      if (lastFocused && typeof lastFocused.focus === 'function') {
+        lastFocused.focus({ preventScroll: true });
+      }
+    }
+
+    function bindNav(button, direction) {
+      if (!button) return;
+      button.addEventListener('click', () => update(index + direction));
+    }
+
+    bindNav(prev, -1);
+    bindNav(next, 1);
+    bindNav(overlayPrev, -1);
+    bindNav(overlayNext, 1);
+    bindNav(lightboxPrev, -1);
+    bindNav(lightboxNext, 1);
+    if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
+
+    thumbs.forEach((thumb) => {
+      thumb.addEventListener('click', () => {
+        const target = Number(thumb.getAttribute('data-slide'));
+        if (Number.isInteger(target)) update(target);
+      });
+    });
+
+    if (stage) {
+      stage.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          update(index - 1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          update(index + 1);
+        } else if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('button')) {
+          event.preventDefault();
+          openLightbox();
+        }
+      });
+
+      stage.addEventListener('pointerdown', (event) => {
+        if (event.target.closest('button')) return;
+        startX = event.clientX;
+        startY = event.clientY;
+        suppressClick = false;
+        if (typeof stage.setPointerCapture === 'function') {
+          try { stage.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+        }
+      });
+
+      stage.addEventListener('pointerup', (event) => {
+        if (startX == null) return;
+        const deltaX = event.clientX - startX;
+        const deltaY = event.clientY - startY;
+        startX = null;
+        startY = null;
+        if (typeof stage.releasePointerCapture === 'function') {
+          try { stage.releasePointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+        }
+        if (Math.abs(deltaX) > 48 && Math.abs(deltaX) > Math.abs(deltaY)) {
+          update(index + (deltaX < 0 ? 1 : -1));
+          suppressClick = true;
+        }
+      });
+
+      stage.addEventListener('pointercancel', () => {
+        startX = null;
+        startY = null;
+      });
+
+      stage.addEventListener('click', (event) => {
+        if (event.target.closest('button')) return;
+        if (suppressClick) {
+          suppressClick = false;
+          return;
+        }
+        openLightbox();
+      });
+    }
+
+    if (expand) expand.addEventListener('click', openLightbox);
+
+    if (lightbox) {
+      lightbox.addEventListener('click', (event) => {
+        if (event.target === lightbox) closeLightbox();
+      });
+      lightbox.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        closeLightbox();
+      });
+      lightbox.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          update(index - 1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          update(index + 1);
+        }
+      });
+    }
+
+    update(0);
   }
 
-  $('#shotPrev').addEventListener('click', () => go(idx - 1));
-  $('#shotNext').addEventListener('click', () => go(idx + 1));
-  dots.forEach((d) => d.addEventListener('click', () => go(+d.dataset.i)));
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft')  go(idx - 1);
-    if (e.key === 'ArrowRight') go(idx + 1);
-  });
-
-  /* swipe */
-  let x0 = null;
-  vp.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
-  vp.addEventListener('pointerup', (e) => {
-    if (x0 === null) return;
-    const dx = e.clientX - x0;
-    if (Math.abs(dx) > 48) go(idx + (dx < 0 ? 1 : -1));
-    x0 = null;
-  });
-  vp.addEventListener('pointercancel', () => { x0 = null; });
+  /* If a link with a hash was used before the JS-rendered content existed. */
+  if (window.location.hash) {
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target) {
+      window.requestAnimationFrame(() => target.scrollIntoView({ behavior: B.reducedMotion ? 'auto' : 'smooth' }));
+    }
+  }
 })();
